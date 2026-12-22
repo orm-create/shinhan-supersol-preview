@@ -1,10 +1,10 @@
 (()=>{
 const {ads,conversions,internal}=window.REPORT_DATA;
 const launch='2026-12-21';let currentView='SUMMARY';
-const startInput=document.getElementById('date-start'),endInput=document.getElementById('date-end');
+const startInput=document.getElementById('date-start'),endInput=document.getElementById('date-end');let appliedStart='',appliedEnd='';
 function yesterdaySeoul(){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const d=new Date(`${today}T00:00:00Z`);d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)}
 function resetDates(){startInput.value=launch;endInput.value=Math.max(launch.localeCompare(yesterdaySeoul()),0)?launch:yesterdaySeoul()}
-resetDates();
+resetDates();appliedStart=startInput.value;appliedEnd=endInput.value;
 const inRange=(r,from,to)=>r.date>=from&&r.date<=to;
 const n=new Intl.NumberFormat('ko-KR');
 const f=v=>v==null?'—':n.format(Math.round(v));
@@ -26,7 +26,7 @@ const cost=r=>r.hasAds?r.spend*1.21:null;
 function cells(r,showInternalCac=false){return `<td>${r.hasAds?f(r.impressions):'—'}</td><td>${r.hasAds?f(r.clicks):'—'}</td><td>${r.hasAds?pct(r.clicks,r.impressions):'—'}</td><td>${r.hasAds&&r.clicks?money(r.spend/r.clicks):'—'}</td><td><strong>${money(cost(r))}</strong></td><td>${r.hasD?f(r.signups):'—'}</td><td>${r.hasD&&r.signups&&r.hasAds?money(cost(r)/r.signups):'—'}</td><td>${r.internal==null?'—':f(r.internal)}</td>${showInternalCac?`<td>${r.internal&&r.hasAds?money(cost(r)/r.internal):'—'}</td>`:''}`}
 function render(view){
  currentView=view;
- const platform=view==='SUMMARY'?null:view;const channel=aggregate(platform,null),total=combine(channel),creative=aggregate(platform,'creative'),target=aggregate(platform,'target');
+ const platform=view==='SUMMARY'?null:view;const channel=aggregate(platform,null,appliedStart,appliedEnd),total=combine(channel),creative=aggregate(platform,'creative',appliedStart,appliedEnd),target=aggregate(platform,'target',appliedStart,appliedEnd);
  document.querySelectorAll('.nav').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  document.getElementById('page-title').textContent=platform?`신한 슈퍼SOL | ${platform==='META'?'Meta':'TikTok'}`:'신한 슈퍼SOL | Summary';
  document.getElementById('page-subtitle').textContent=platform?'소재와 타겟별 캠페인 성과를 확인하세요.':'메타와 틱톡의 캠페인 성과를 한눈에 살펴보세요.';
@@ -37,12 +37,12 @@ function render(view){
  document.getElementById('channel-body').innerHTML=channel.map(r=>`<tr><td>${badge(r.platform)}</td>${cells(r,true)}</tr>`).join('');
  document.getElementById('creative-body').innerHTML=creative.map(r=>`<tr><td>${badge(r.platform)}</td><td><strong>${escape(r.key)}</strong></td>${cells(r,true)}</tr>`).join('');
  document.getElementById('target-body').innerHTML=target.map(r=>`<tr><td>${badge(r.platform)}</td><td><strong>${escape(r.key)}</strong></td>${cells(r,true)}</tr>`).join('');
- const dates=[...new Set(ads.filter(r=>(!platform||r.platform===platform)&&inRange(r,startInput.value,endInput.value)).map(r=>r.date))].sort();
+ const dates=[...new Set(ads.filter(r=>(!platform||r.platform===platform)&&inRange(r,appliedStart,appliedEnd)).map(r=>r.date))].sort();
  document.getElementById('daily-body').innerHTML=dates.length?dates.map(d=>{const day=combine(aggregate(platform,null,d,d));return `<tr><td><strong>${d.replaceAll('-','.')}</strong></td>${cells(day,true)}</tr>`}).join(''):'<tr><td colspan="10">선택한 기간에 반영된 데이터가 없습니다.</td></tr>';
  document.getElementById('total-spend').textContent=money(cost(total));
  document.getElementById('bars').innerHTML=channel.map(r=>`<div class="bar-row"><span>${r.platform==='META'?'Meta':'TikTok'}</span><div class="bar-track"><div class="bar-fill ${r.platform==='TIKTOK'?'tiktok':''}" style="width:${total.spend?(r.spend/total.spend*100).toFixed(3):0}%"></div></div><span class="bar-number">${money(cost(r))}</span></div>`).join('');
- const latest=ads.reduce((a,r)=>r.date>a?r.date:a,'');document.getElementById('data-status').textContent=endInput.value>latest?`데이터 반영: ${latest}까지 · 이후 미반영`:`데이터 반영: ${latest}까지`;
- document.querySelector('.chart-aside small').textContent=`${startInput.value} ~ ${endInput.value}`;
+ const latest=ads.reduce((a,r)=>r.date>a?r.date:a,'');document.getElementById('data-status').textContent=appliedEnd>latest?`데이터 반영: ${latest}까지 · 이후 미반영`:`데이터 반영: ${latest}까지`;
+ document.querySelector('.chart-aside small').textContent=`${appliedStart} ~ ${appliedEnd}`;
  document.getElementById('platform-section').style.display=platform?'none':'';document.getElementById('chart-section').style.display='none';
  document.getElementById('creative-section').style.display=platform?'':'none';document.getElementById('target-section').style.display=platform?'':'none';
 }
@@ -51,8 +51,7 @@ function setCollapsed(value){sidebar.classList.toggle('collapsed',value);toggle.
 try{setCollapsed(localStorage.getItem('shinhan-sidebar-collapsed')==='1')}catch{setCollapsed(false)}
 toggle.addEventListener('click',()=>setCollapsed(!sidebar.classList.contains('collapsed')));
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>render(b.dataset.view)));
-startInput.addEventListener('change',()=>{if(startInput.value>endInput.value)endInput.value=startInput.value;render(currentView)});
-endInput.addEventListener('change',()=>{if(endInput.value<startInput.value)startInput.value=endInput.value;render(currentView)});
-document.getElementById('date-reset').addEventListener('click',()=>{resetDates();render(currentView)});
+document.getElementById('date-apply').addEventListener('click',()=>{if(!startInput.value||!endInput.value||startInput.value>endInput.value){document.getElementById('data-status').textContent='시작일과 종료일을 확인해 주세요.';return}appliedStart=startInput.value;appliedEnd=endInput.value;render(currentView)});
+document.getElementById('date-reset').addEventListener('click',()=>{resetDates();appliedStart=startInput.value;appliedEnd=endInput.value;render(currentView)});
 render('SUMMARY');
 })();
