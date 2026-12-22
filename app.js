@@ -1,5 +1,6 @@
 (()=>{
 const {ads,conversions,internal}=window.REPORT_DATA;
+for(const ad of ads){const preview=window.REPORT_PREVIEWS?.[`${ad.platform}|${ad.name}`];if(preview){ad.previewUrl=preview.url;ad.previewType=preview.type;ad.previewPoster=preview.poster||null}}
 const launch='2026-12-21';let currentView='SUMMARY';
 const startInput=document.getElementById('date-start'),endInput=document.getElementById('date-end');let appliedStart='',appliedEnd='';
 function yesterdaySeoul(){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const d=new Date(`${today}T00:00:00Z`);d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)}
@@ -12,10 +13,10 @@ const money=v=>v==null?'—':`${f(v)}원`;
 const pct=(a,b)=>b?`${(a/b*100).toFixed(2)}%`:'—';
 const split=name=>{const p=name.split('_');return {target:p[2]||'미분류',creative:p.slice(3).join('_')||'미분류'}};
 const escape=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-const empty=()=>({impressions:0,clicks:0,spend:0,signups:0,hasAds:false,hasD:false,internal:null});
+const empty=()=>({impressions:0,clicks:0,spend:0,signups:0,hasAds:false,hasD:false,internal:null,previewUrl:null,previewType:null,previewPoster:null,previewSpend:-1});
 function aggregate(platform,kind,from=startInput.value,to=endInput.value){
   const by=new Map();const entry=(p,key)=>{const id=p+'|'+key;if(!by.has(id))by.set(id,{...empty(),platform:p,key});return by.get(id)};
-  ads.filter(r=>(!platform||r.platform===platform)&&inRange(r,from,to)).forEach(r=>{const key=kind?split(r.name)[kind]:r.platform;const x=entry(r.platform,key);x.impressions+=r.impressions;x.clicks+=r.clicks;x.spend+=r.spend;x.hasAds=true});
+  ads.filter(r=>(!platform||r.platform===platform)&&inRange(r,from,to)).forEach(r=>{const key=kind?split(r.name)[kind]:r.platform;const x=entry(r.platform,key);x.impressions+=r.impressions;x.clicks+=r.clicks;x.spend+=r.spend;x.hasAds=true;if(kind==='creative'&&r.previewUrl&&r.spend>=x.previewSpend){x.previewUrl=r.previewUrl;x.previewType=r.previewType||r.platform;x.previewPoster=r.previewPoster||null;x.previewSpend=r.spend}});
   conversions.filter(r=>(!platform||r.platform===platform)&&inRange(r,from,to)).forEach(r=>{const key=kind?split(r.name)[kind]:r.platform;const x=entry(r.platform,key);x.signups+=r.signups;x.hasD=true});
   if(kind!=='target')internal.filter(r=>(!platform||r.platform===platform)&&inRange(r,from,to)).forEach(r=>{const key=kind?r.creative:r.platform;const x=entry(r.platform,key);x.internal=(x.internal??0)+r.signups});
   return [...by.values()].sort((a,b)=>a.platform.localeCompare(b.platform)||b.spend-a.spend||a.key.localeCompare(b.key));
@@ -35,7 +36,7 @@ function render(view){
  const cards=[['광고비',money(cost(total)),'VAT·마크업 포함',true],['노출',total.hasAds?`${f(total.impressions)}회`:'—',`평균 CPM ${total.impressions?money(total.spend/total.impressions*1000):'—'}`],['클릭',total.hasAds?`${f(total.clicks)}회`:'—',`평균 CPC ${total.clicks?money(total.spend/total.clicks):'—'}`],['디파이너리 가입',total.hasD?`${f(total.signups)}건`:'—',`CAC ${total.signups&&total.hasAds?money(cost(total)/total.signups):'—'}`],['내부 가입 데이터',total.internal!=null?`${f(total.internal)}건`:'—',`CAC ${total.internal&&total.hasAds?money(cost(total)/total.internal):'—'} · 전달받은 수치 기준`]];
  document.getElementById('cards').innerHTML=cards.map(c=>`<div class="card ${c[3]?'highlight':''}"><div class="card-label">${c[0]}</div><div class="card-value">${c[1]}</div><div class="card-sub">${c[2]}</div></div>`).join('');
  document.getElementById('channel-body').innerHTML=channel.map(r=>`<tr><td>${badge(r.platform)}</td>${cells(r,true)}</tr>`).join('');
- document.getElementById('creative-body').innerHTML=creative.map(r=>`<tr><td>${badge(r.platform)}</td><td><strong>${escape(r.key)}</strong></td>${cells(r,true)}</tr>`).join('');
+ document.getElementById('creative-body').innerHTML=creative.map(r=>`<tr><td>${badge(r.platform)}</td><td>${r.previewUrl?`<button class="creative-preview-trigger" type="button" data-preview="${escape(r.previewUrl)}" data-preview-type="${escape(r.previewType)}" data-preview-poster="${escape(r.previewPoster||'')}" aria-label="${escape(r.key)} 소재 미리보기">${escape(r.key)}<span aria-hidden="true"> ▷</span></button>`:`<strong>${escape(r.key)}</strong>`}</td>${cells(r,true)}</tr>`).join('');
  document.getElementById('target-body').innerHTML=target.map(r=>`<tr><td>${badge(r.platform)}</td><td><strong>${escape(r.key)}</strong></td>${cells(r,true)}</tr>`).join('');
  const dates=[...new Set(ads.filter(r=>(!platform||r.platform===platform)&&inRange(r,appliedStart,appliedEnd)).map(r=>r.date))].sort();
  document.getElementById('daily-body').innerHTML=dates.length?dates.map(d=>{const day=combine(aggregate(platform,null,d,d));return `<tr><td><strong>${d.replaceAll('-','.')}</strong></td>${cells(day,true)}</tr>`}).join(''):'<tr><td colspan="10">선택한 기간에 반영된 데이터가 없습니다.</td></tr>';
@@ -53,5 +54,14 @@ toggle.addEventListener('click',()=>setCollapsed(!sidebar.classList.contains('co
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>render(b.dataset.view)));
 document.getElementById('date-apply').addEventListener('click',()=>{if(!startInput.value||!endInput.value||startInput.value>endInput.value){document.getElementById('data-status').textContent='시작일과 종료일을 확인해 주세요.';return}appliedStart=startInput.value;appliedEnd=endInput.value;render(currentView)});
 document.getElementById('date-reset').addEventListener('click',()=>{resetDates();appliedStart=startInput.value;appliedEnd=endInput.value;render(currentView)});
+const preview=document.getElementById('creative-preview');let hidePreviewTimer;
+function closePreview(){clearTimeout(hidePreviewTimer);preview.hidden=true;preview.innerHTML=''}
+function showPreview(button){clearTimeout(hidePreviewTimer);const url=button.dataset.preview;if(!url)return;const safe=url.startsWith('https://')?url:'';if(!safe)return;const isVideo=button.dataset.previewType==='TIKTOK';preview.innerHTML=isVideo?`<div class="preview-heading">${escape(button.textContent.trim())}</div><video src="${escape(safe)}"${button.dataset.previewPoster?` poster="${escape(button.dataset.previewPoster)}"`:''} controls autoplay muted loop playsinline></video><a href="${escape(safe)}" target="_blank" rel="noopener noreferrer">영상이 재생되지 않으면 새 창에서 열기 ↗</a>`:`<div class="preview-heading">${escape(button.textContent.trim())}</div><iframe src="${escape(safe)}" title="${escape(button.textContent.trim())} Meta 광고 미리보기" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="no-referrer"></iframe><a href="${escape(safe)}" target="_blank" rel="noopener noreferrer">Meta 광고 미리보기 새 창에서 열기 ↗</a>`;preview.hidden=false;const rect=button.getBoundingClientRect(),width=Math.min(340,window.innerWidth-24);preview.style.width=`${width}px`;const left=Math.max(12,Math.min(rect.left,window.innerWidth-width-12));const top=rect.bottom+12+360<window.innerHeight?rect.bottom+10:Math.max(12,rect.top-365);preview.style.left=`${left}px`;preview.style.top=`${top}px`;const video=preview.querySelector('video');if(video)video.play().catch(()=>{});}
+document.getElementById('creative-body').addEventListener('pointerover',event=>{const button=event.target.closest('.creative-preview-trigger');if(button)showPreview(button)});
+document.getElementById('creative-body').addEventListener('pointerout',event=>{if(event.target.closest('.creative-preview-trigger'))hidePreviewTimer=setTimeout(closePreview,180)});
+document.getElementById('creative-body').addEventListener('focusin',event=>{const button=event.target.closest('.creative-preview-trigger');if(button)showPreview(button)});
+document.getElementById('creative-body').addEventListener('focusout',()=>{hidePreviewTimer=setTimeout(closePreview,180)});
+preview.addEventListener('pointerenter',()=>clearTimeout(hidePreviewTimer));preview.addEventListener('pointerleave',()=>hidePreviewTimer=setTimeout(closePreview,180));
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closePreview()});window.addEventListener('scroll',closePreview,{passive:true});window.addEventListener('resize',closePreview);
 render('SUMMARY');
 })();

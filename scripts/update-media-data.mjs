@@ -38,19 +38,38 @@ async function fetchRows(connector, account, fields) {
   return rows;
 }
 
-const [meta, tiktok] = await Promise.all([
+const [meta, tiktok, metaMedia, tiktokMedia] = await Promise.all([
   fetchRows('facebook', '270245403681588', ['date', 'ad_name', 'impressions', 'clicks', 'spend']),
   fetchRows('tiktok', '7711669095470219271', ['date', 'ad_name', 'impressions', 'engagements', 'spend']),
+  fetchRows('facebook', '270245403681588', ['date', 'ad_name', 'ad_preview_shareable_link']),
+  fetchRows('tiktok', '7711669095470219271', ['date', 'ad_name', 'video_url', 'video_thumbnail_url']),
 ]);
+
+const previewByAd = new Map();
+const previewMap = {};
+for (const row of metaMedia) {
+  if (row.date && row.ad_name && row.ad_preview_shareable_link) {
+    previewByAd.set(`META|${row.date}|${row.ad_name}`, { previewUrl: row.ad_preview_shareable_link, previewType: 'META' });
+    previewMap[`META|${row.ad_name}`] = { url: row.ad_preview_shareable_link, type: 'META' };
+  }
+}
+for (const row of tiktokMedia) {
+  if (row.date && row.ad_name && row.video_url) {
+    previewByAd.set(`TIKTOK|${row.date}|${row.ad_name}`, { previewUrl: row.video_url, previewType: 'TIKTOK', previewPoster: row.video_thumbnail_url || null });
+    previewMap[`TIKTOK|${row.ad_name}`] = { url: row.video_url, type: 'TIKTOK', poster: row.video_thumbnail_url || null };
+  }
+}
 
 const ads = [
   ...meta.map(row => ({
     date: row.date, platform: 'META', name: row.ad_name,
     impressions: Number(row.impressions || 0), clicks: Number(row.clicks || 0), spend: Number(row.spend || 0),
+    ...previewByAd.get(`META|${row.date}|${row.ad_name}`),
   })),
   ...tiktok.map(row => ({
     date: row.date, platform: 'TIKTOK', name: row.ad_name,
     impressions: Number(row.impressions || 0), clicks: Number(row.engagements || 0), spend: Number(row.spend || 0),
+    ...previewByAd.get(`TIKTOK|${row.date}|${row.ad_name}`),
   })),
 ].filter(row => row.date && row.name);
 
@@ -66,6 +85,7 @@ if (!Array.isArray(reportData.conversions) || !Array.isArray(reportData.internal
 }
 reportData.ads = ads;
 await writeFile(dataPath, `window.REPORT_DATA = ${JSON.stringify(reportData)};\n`, 'utf8');
+const previewsPath = new URL('../previews.js', import.meta.url);
+await writeFile(previewsPath, `window.REPORT_PREVIEWS = ${JSON.stringify(previewMap)};\n`, 'utf8');
 console.log(`Updated media rows: Meta ${meta.length}, TikTok ${tiktok.length}; through ${seoulYesterday()}. Manual conversion/internal data preserved.`);
-
 
