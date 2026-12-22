@@ -1,0 +1,58 @@
+(()=>{
+const {ads,conversions,internal}=window.REPORT_DATA;
+const launch='2026-12-21';let currentView='SUMMARY';
+const startInput=document.getElementById('date-start'),endInput=document.getElementById('date-end');
+function yesterdaySeoul(){const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const d=new Date(`${today}T00:00:00Z`);d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)}
+function resetDates(){startInput.value=launch;endInput.value=Math.max(launch.localeCompare(yesterdaySeoul()),0)?launch:yesterdaySeoul()}
+resetDates();
+const inRange=(r,from,to)=>r.date>=from&&r.date<=to;
+const n=new Intl.NumberFormat('ko-KR');
+const f=v=>v==null?'—':n.format(Math.round(v));
+const money=v=>v==null?'—':`${f(v)}원`;
+const pct=(a,b)=>b?`${(a/b*100).toFixed(2)}%`:'—';
+const split=name=>{const p=name.split('_');return {target:p[2]||'미분류',creative:p.slice(3).join('_')||'미분류'}};
+const escape=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const empty=()=>({impressions:0,clicks:0,spend:0,signups:0,hasAds:false,hasD:false,internal:null});
+function aggregate(platform,kind,from=startInput.value,to=endInput.value){
+  const by=new Map();const entry=(p,key)=>{const id=p+'|'+key;if(!by.has(id))by.set(id,{...empty(),platform:p,key});return by.get(id)};
+  ads.filter(r=>(!platform||r.platform===platform)&&inRange(r,from,to)).forEach(r=>{const key=kind?split(r.name)[kind]:r.platform;const x=entry(r.platform,key);x.impressions+=r.impressions;x.clicks+=r.clicks;x.spend+=r.spend;x.hasAds=true});
+  conversions.filter(r=>(!platform||r.platform===platform)&&inRange(r,from,to)).forEach(r=>{const key=kind?split(r.name)[kind]:r.platform;const x=entry(r.platform,key);x.signups+=r.signups;x.hasD=true});
+  if(kind!=='target')internal.filter(r=>(!platform||r.platform===platform)&&inRange(r,from,to)).forEach(r=>{const key=kind?r.creative:r.platform;const x=entry(r.platform,key);x.internal=(x.internal??0)+r.signups});
+  return [...by.values()].sort((a,b)=>a.platform.localeCompare(b.platform)||b.spend-a.spend||a.key.localeCompare(b.key));
+}
+function combine(rows){return rows.reduce((a,x)=>({impressions:a.impressions+x.impressions,clicks:a.clicks+x.clicks,spend:a.spend+x.spend,signups:a.signups+x.signups,hasAds:a.hasAds||x.hasAds,hasD:a.hasD||x.hasD,internal:a.internal==null&&x.internal==null?null:(a.internal??0)+(x.internal??0)}),empty())}
+const badge=p=>`<span class="badge ${p==='TIKTOK'?'tiktok':''}">${p==='TIKTOK'?'TikTok':'Meta'}</span>`;
+const cost=r=>r.hasAds?r.spend*1.21:null;
+function cells(r,showInternalCac=false){return `<td>${r.hasAds?f(r.impressions):'—'}</td><td>${r.hasAds?f(r.clicks):'—'}</td><td>${r.hasAds?pct(r.clicks,r.impressions):'—'}</td><td>${r.hasAds&&r.clicks?money(r.spend/r.clicks):'—'}</td><td><strong>${money(cost(r))}</strong></td><td>${r.hasD?f(r.signups):'—'}</td><td>${r.hasD&&r.signups&&r.hasAds?money(cost(r)/r.signups):'—'}</td><td>${r.internal==null?'—':f(r.internal)}</td>${showInternalCac?`<td>${r.internal&&r.hasAds?money(cost(r)/r.internal):'—'}</td>`:''}`}
+function render(view){
+ currentView=view;
+ const platform=view==='SUMMARY'?null:view;const channel=aggregate(platform,null),total=combine(channel),creative=aggregate(platform,'creative'),target=aggregate(platform,'target');
+ document.querySelectorAll('.nav').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ document.getElementById('page-title').textContent=platform?`신한 슈퍼SOL | ${platform==='META'?'Meta':'TikTok'}`:'신한 슈퍼SOL | Summary';
+ document.getElementById('page-subtitle').textContent=platform?'소재와 타겟별 캠페인 성과를 확인하세요.':'메타와 틱톡의 캠페인 성과를 한눈에 살펴보세요.';
+ document.getElementById('overview-title').textContent=platform?`${platform==='META'?'Meta':'TikTok'} 주요 성과`:'전체 성과';
+ document.getElementById('daily-unit').textContent=platform?`${platform} 일간 성과`:'메타 + 틱톡 합산';
+ const cards=[['광고비',money(cost(total)),'VAT·마크업 포함',true],['노출',total.hasAds?`${f(total.impressions)}회`:'—',`평균 CPM ${total.impressions?money(total.spend/total.impressions*1000):'—'}`],['클릭',total.hasAds?`${f(total.clicks)}회`:'—',`평균 CPC ${total.clicks?money(total.spend/total.clicks):'—'}`],['디파이너리 가입',total.hasD?`${f(total.signups)}건`:'—',`CAC ${total.signups&&total.hasAds?money(cost(total)/total.signups):'—'}`],['내부 가입 데이터',total.internal!=null?`${f(total.internal)}건`:'—',`CAC ${total.internal&&total.hasAds?money(cost(total)/total.internal):'—'} · 전달받은 수치 기준`]];
+ document.getElementById('cards').innerHTML=cards.map(c=>`<div class="card ${c[3]?'highlight':''}"><div class="card-label">${c[0]}</div><div class="card-value">${c[1]}</div><div class="card-sub">${c[2]}</div></div>`).join('');
+ document.getElementById('channel-body').innerHTML=channel.map(r=>`<tr><td>${badge(r.platform)}</td>${cells(r,true)}</tr>`).join('');
+ document.getElementById('creative-body').innerHTML=creative.map(r=>`<tr><td>${badge(r.platform)}</td><td><strong>${escape(r.key)}</strong></td>${cells(r,true)}</tr>`).join('');
+ document.getElementById('target-body').innerHTML=target.map(r=>`<tr><td>${badge(r.platform)}</td><td><strong>${escape(r.key)}</strong></td>${cells(r,true)}</tr>`).join('');
+ const dates=[...new Set(ads.filter(r=>(!platform||r.platform===platform)&&inRange(r,startInput.value,endInput.value)).map(r=>r.date))].sort();
+ document.getElementById('daily-body').innerHTML=dates.length?dates.map(d=>{const day=combine(aggregate(platform,null,d,d));return `<tr><td><strong>${d.replaceAll('-','.')}</strong></td>${cells(day,true)}</tr>`}).join(''):'<tr><td colspan="10">선택한 기간에 반영된 데이터가 없습니다.</td></tr>';
+ document.getElementById('total-spend').textContent=money(cost(total));
+ document.getElementById('bars').innerHTML=channel.map(r=>`<div class="bar-row"><span>${r.platform==='META'?'Meta':'TikTok'}</span><div class="bar-track"><div class="bar-fill ${r.platform==='TIKTOK'?'tiktok':''}" style="width:${total.spend?(r.spend/total.spend*100).toFixed(3):0}%"></div></div><span class="bar-number">${money(cost(r))}</span></div>`).join('');
+ const latest=ads.reduce((a,r)=>r.date>a?r.date:a,'');document.getElementById('data-status').textContent=endInput.value>latest?`데이터 반영: ${latest}까지 · 이후 미반영`:`데이터 반영: ${latest}까지`;
+ document.querySelector('.chart-aside small').textContent=`${startInput.value} ~ ${endInput.value}`;
+ document.getElementById('platform-section').style.display=platform?'none':'';document.getElementById('chart-section').style.display='none';
+ document.getElementById('creative-section').style.display=platform?'':'none';document.getElementById('target-section').style.display=platform?'':'none';
+}
+const sidebar=document.getElementById('sidebar'),toggle=document.getElementById('sidebar-toggle');
+function setCollapsed(value){sidebar.classList.toggle('collapsed',value);toggle.setAttribute('aria-expanded',String(!value));toggle.setAttribute('aria-label',value?'메뉴 펼치기':'메뉴 접기');toggle.title=value?'메뉴 펼치기':'메뉴 접기';toggle.firstElementChild.textContent=value?'›':'‹';try{localStorage.setItem('shinhan-sidebar-collapsed',value?'1':'0')}catch{}}
+try{setCollapsed(localStorage.getItem('shinhan-sidebar-collapsed')==='1')}catch{setCollapsed(false)}
+toggle.addEventListener('click',()=>setCollapsed(!sidebar.classList.contains('collapsed')));
+document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>render(b.dataset.view)));
+startInput.addEventListener('change',()=>{if(startInput.value>endInput.value)endInput.value=startInput.value;render(currentView)});
+endInput.addEventListener('change',()=>{if(endInput.value<startInput.value)startInput.value=endInput.value;render(currentView)});
+document.getElementById('date-reset').addEventListener('click',()=>{resetDates();render(currentView)});
+render('SUMMARY');
+})();
