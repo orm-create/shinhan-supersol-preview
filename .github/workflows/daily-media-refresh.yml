@@ -1,0 +1,42 @@
+﻿name: Refresh Meta and TikTok report data
+
+on:
+  schedule:
+    # 10:00 Asia/Seoul (UTC+9)
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-media-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out report
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.REPORT_DEPLOY_TOKEN }}
+
+      - name: Refresh media data from Windsor.ai
+        env:
+          WINDSOR_API_KEY: ${{ secrets.WINDSOR_API_KEY }}
+        run: node scripts/update-media-data.mjs
+
+      - name: Publish refreshed data to GitHub Pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.js
+          if git diff --cached --quiet; then
+            echo "No report data changes."
+          else
+            git commit -m "Refresh daily Meta and TikTok data"
+            git push
+          fi
+
+
