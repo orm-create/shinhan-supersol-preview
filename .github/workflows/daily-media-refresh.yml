@@ -1,9 +1,6 @@
 ﻿name: Refresh Meta and TikTok report data
 
 on:
-  schedule:
-    # 10:00 Asia/Seoul (UTC+9)
-    - cron: '0 1 * * *'
   workflow_dispatch:
 
 permissions:

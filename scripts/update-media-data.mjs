@@ -83,7 +83,8 @@ const reportData = JSON.parse(match[1]);
 if (!Array.isArray(reportData.conversions)) {
   throw new Error('Manual conversion data is missing; existing report data was kept.');
 }
-reportData.ads = ads;
+const locked = new Set(reportData.manualMediaDates || []);
+reportData.ads = [...reportData.ads.filter(row => locked.has(row.date)), ...ads.filter(row => !locked.has(row.date))];
 await writeFile(dataPath, `window.REPORT_DATA = ${JSON.stringify(reportData)};\n`, 'utf8');
 const previewsPath = new URL('../previews.js', import.meta.url);
 await writeFile(previewsPath, `window.REPORT_PREVIEWS = ${JSON.stringify(previewMap)};\n`, 'utf8');
