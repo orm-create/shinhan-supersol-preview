@@ -80,12 +80,12 @@ const current = await readFile(dataPath, 'utf8');
 const match = current.match(/^window\.REPORT_DATA\s*=\s*(\{.*\});?\s*$/s);
 if (!match) throw new Error('Could not parse data.js; existing report data was kept.');
 const reportData = JSON.parse(match[1]);
-if (!Array.isArray(reportData.conversions) || !Array.isArray(reportData.internal)) {
+if (!Array.isArray(reportData.conversions)) {
   throw new Error('Manual conversion data is missing; existing report data was kept.');
 }
 reportData.ads = ads;
 await writeFile(dataPath, `window.REPORT_DATA = ${JSON.stringify(reportData)};\n`, 'utf8');
 const previewsPath = new URL('../previews.js', import.meta.url);
 await writeFile(previewsPath, `window.REPORT_PREVIEWS = ${JSON.stringify(previewMap)};\n`, 'utf8');
-console.log(`Updated media rows: Meta ${meta.length}, TikTok ${tiktok.length}; through ${seoulYesterday()}. Manual conversion/internal data preserved.`);
+console.log(`Updated media rows: Meta ${meta.length}, TikTok ${tiktok.length}; through ${seoulYesterday()}. Manual conversion data preserved.`);
 
